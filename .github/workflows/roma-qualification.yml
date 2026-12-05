@@ -169,18 +169,18 @@ jobs:
           scratch=$(mktemp -d "$RUNNER_TEMP/qualification-bazel.XXXXXX")
           printf 'BAZEL_OUTPUT_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
           bazel --version
-          bazel --nosystem_rc --nohome_rc --output_user_root="$scratch" build \
+          bazel --nosystem_rc --nohome_rc --host_jvm_args=-Xmx2g --output_user_root="$scratch" build \
             --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
-            --remote_cache= --remote_executor= --jobs=4 \
+            --remote_cache= --remote_executor= --jobs=2 \
             //...
       - name: Test with Bazel
         if: ${{ !cancelled() && steps.build.outcome != 'skipped' && env.BAZEL_OUTPUT_ROOT != '' }}
         id: qualification
         shell: bash
         run: |
-          bazel --nosystem_rc --nohome_rc --output_user_root="$BAZEL_OUTPUT_ROOT" test \
+          bazel --nosystem_rc --nohome_rc --host_jvm_args=-Xmx2g --output_user_root="$BAZEL_OUTPUT_ROOT" test \
             --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
-            --remote_cache= --remote_executor= --jobs=4 \
+            --remote_cache= --remote_executor= --jobs=2 \
             --test_output=errors //...
       - name: Record artifact hashes and missing paths
         if: ${{ !cancelled() }}
