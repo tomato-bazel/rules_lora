@@ -157,10 +157,11 @@ def lora_train(
         base = base,
         visibility = ["//visibility:private"],
     )
+    local_entry_point = Label("//runtime/local_runner:local_train.py")
     py_binary(
         name = name + "_local",
-        srcs = [Label("//runtime/local_runner:local_train.py")],
-        main = "local_train.py",
+        srcs = [local_entry_point],
+        main = local_entry_point,
         args = ["--config", "$(rlocationpath :" + name + "_local_config)"],
         data = [
             ":" + name + "_local_config",
@@ -306,10 +307,11 @@ def lora_merge(
     # The `.run` entry is a py_binary (runtime/lora_merge:merge_run) reading the
     # build-generated <name>.merge.json + subprocessing the lora-merge rust
     # binary — no generated shell.
+    merge_entry_point = Label("//runtime/lora_merge:merge_run.py")
     py_binary(
         name = name + ".run",
-        srcs = [Label("//runtime/lora_merge:merge_run.py")],
-        main = "merge_run.py",
+        srcs = [merge_entry_point],
+        main = merge_entry_point,
         args = [
             "--config",
             "$(rlocationpath :" + name + ")",
