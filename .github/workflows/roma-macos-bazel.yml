@@ -1,0 +1,110 @@
+name: LoRA macOS Bazel comparison
+
+on:
+  push:
+    branches: [ci/roma-qualification]
+    paths: [.github/workflows/roma-macos-bazel.yml]
+
+permissions:
+  contents: read
+
+env:
+  ARTIFACTS: |
+    examples/smoke/tiny_sft.jsonl
+    examples/smoke/tiny_sft.sha
+    examples/smoke/tiny_recipe.yaml
+    examples/smoke/smoke_jobspec.jobspec.json
+    examples/smoke/smoke_merge.merge.json
+    examples/smoke/smoke_lineage.lineage.json
+    examples/corpus_smoke/base_corpus.jsonl
+    examples/corpus_smoke/base_corpus.sha
+    examples/corpus_smoke/derived_corpus.jsonl
+    examples/corpus_smoke/derived_corpus.sha
+  TOMATO_REGISTRY: https://registry.tbzl.dev
+  BAZEL_REGISTRY: https://bcr.bazel.build
+
+jobs:
+  bazel:
+    name: Bazel
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        id: source
+        with:
+          ref: 318ed8e027597958629d20031f4aeede4de6f662
+          persist-credentials: false
+      - uses: bazel-contrib/setup-bazel@bbf8fe8b219f642c7f8bc673215f28eb1d9dec51
+      - name: Build with Bazel
+        id: build
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d "$RUNNER_TEMP/qualification-bazel.XXXXXX")
+          printf 'BAZEL_OUTPUT_ROOT=%s\n' "$scratch" >> "$GITHUB_ENV"
+          bazel --version
+          bazel --nosystem_rc --nohome_rc --host_jvm_args=-Xmx2g --output_user_root="$scratch" build \
+            --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
+            --remote_cache= --remote_executor= --jobs=2 \
+            //...
+      - name: Test with Bazel
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' && env.BAZEL_OUTPUT_ROOT != '' }}
+        id: qualification
+        shell: bash
+        run: |
+          bazel --nosystem_rc --nohome_rc --host_jvm_args=-Xmx2g --output_user_root="$BAZEL_OUTPUT_ROOT" test \
+            --registry="$TOMATO_REGISTRY" --registry="$BAZEL_REGISTRY" \
+            --remote_cache= --remote_executor= --jobs=2 \
+            --test_output=errors //...
+      - name: Record artifact hashes and missing paths
+        if: ${{ !cancelled() }}
+        env:
+          QUALIFICATION: ${{ steps.qualification.outcome }}
+          SOURCE_CHECKOUT: ${{ steps.source.outcome }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/qualification-bazel-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir -p "$evidence"
+          printf 'EVIDENCE_DIR=%s\n' "$evidence" >> "$GITHUB_ENV"
+          printf '%s\n' "$QUALIFICATION" > "$evidence/result.txt"
+          if [[ "$SOURCE_CHECKOUT" == success ]]; then
+            git rev-parse HEAD > "$evidence/commit.txt"
+          fi
+          : > "$evidence/artifacts.sha256"
+          : > "$evidence/missing.txt"
+          while IFS= read -r path; do
+            [[ -n "$path" ]] || continue
+            if [[ "$SOURCE_CHECKOUT" == success && -f "bazel-bin/$path" ]]; then
+              (cd bazel-bin && shasum -a 256 -- "$path") >> "$evidence/artifacts.sha256"
+            else
+              printf '%s\n' "$path" >> "$evidence/missing.txt"
+            fi
+          done <<< "$ARTIFACTS"
+          {
+            echo "### Bazel"
+            echo "Build and test outcome: $QUALIFICATION"
+            echo "Artifacts present: $(wc -l < "$evidence/artifacts.sha256")"
+            echo "Artifacts missing: $(wc -l < "$evidence/missing.txt")"
+            if [[ -s "$evidence/missing.txt" ]]; then
+              echo
+              echo 'Missing paths:'
+              sed 's/^/- /' "$evidence/missing.txt"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Bazel evidence
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: bazel-evidence-${{ github.run_attempt }}
+          path: ${{ env.EVIDENCE_DIR }}
+          retention-days: 7
+          if-no-files-found: error
+      - name: Check for missing Bazel artifacts
+        if: ${{ !cancelled() && env.EVIDENCE_DIR != '' }}
+        shell: bash
+        run: |
+          if [[ -s "$EVIDENCE_DIR/missing.txt" ]]; then
+            cat "$EVIDENCE_DIR/missing.txt"
+            exit 1
+          fi
