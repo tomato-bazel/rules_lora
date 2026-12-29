@@ -52,7 +52,7 @@ register_toolchains(
 # Dev-only.
 bazel_dep(name = "rules_shell", version = "0.6.1")
 
-bazel_dep(name = "stardoc", version = "0.7.2", dev_dependency = True)
+bazel_dep(name = "rules_readme", version = "0.0.5", dev_dependency = True)
 
 # ─── Rust toolchain ────────────────────────────────────────────────
 rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")

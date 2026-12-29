@@ -1,3 +1,4 @@
+<!-- Generated from //docs:README.md.tmpl. Edit that file, then: bazel run //docs:module_readme.write -->
 # rules_lora
 
 Bazel-native **LoRA fine-tuning**: datasets, training recipes, base models and
@@ -12,23 +13,25 @@ backend — your machine, a [RunPod](https://www.runpod.io) GPU pod (via
 
 ## Setup
 
-`rules_lora` is published to the
-[tomato-bazel registry](https://github.com/tomato-bazel/bazel-registry).
-Add it ahead of the BCR in your `.bazelrc`:
+Add the registry to `.bazelrc`. Bazel asks registries in order, so keep it first:
 
 ```
 common --registry=https://registry.tbzl.dev/
 common --registry=https://bcr.bazel.build/
-
-# rules_lora declares an isolated crate universe (`use_extension(...,
-# isolate = True)`); Bazel rejects that without this flag.
-common --experimental_isolated_extension_usages
 ```
 
 Then in `MODULE.bazel`:
 
 ```starlark
-bazel_dep(name = "rules_lora", version = "0.1.5")
+bazel_dep(name = "rules_lora", version = "0.1.6")
+```
+
+`.bazelrc` also needs:
+
+```
+# rules_lora declares an isolated crate universe (`use_extension(...,
+# isolate = True)`); Bazel rejects that without this flag.
+common --experimental_isolated_extension_usages
 ```
 
 ## Usage
